@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { SOURCES, AuthError, http, GOOGLE_ID, GOOGLE_SECRET, GOOGLE_SCOPES, googleRefresh, META_ID, META_SECRET, META_SERVER_TOKEN, TIKTOK_KEY, TIKTOK_SECRET, TIKTOK_SCOPES, tiktokRefresh } from './sources.mjs';
+import { SOURCES, AuthError, http, GOOGLE_ID, GOOGLE_SECRET, GOOGLE_SCOPES, googleRefresh, META_ID, META_SECRET, META_SERVER_TOKEN, TIKTOK_KEY, TIKTOK_SECRET, TIKTOK_SCOPES, tiktokRefresh, SERVER_KEYS, applyServerKeys, serverKeysInfo } from './sources.mjs';
 import { salesRange, salesInfo, SALES_URL, SALES_DB, EXCLUDE } from './sales.mjs';
 
 export const BIZ_TZ = 'Asia/Ho_Chi_Minh';
@@ -25,6 +25,7 @@ export function setupBusiness({ db, dataDir, publicUrl, send, fail, readJson, co
     CREATE TABLE IF NOT EXISTS biz_conn (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, type TEXT NOT NULL, name TEXT NOT NULL, cred_id TEXT,
       account_id TEXT NOT NULL, account_name TEXT, tz TEXT, currency TEXT, status TEXT NOT NULL, error TEXT, last_ok INTEGER, last_try INTEGER, meta TEXT, created INTEGER NOT NULL, UNIQUE (user_id, type, account_id));
     CREATE TABLE IF NOT EXISTS biz_daily (conn_id TEXT NOT NULL REFERENCES biz_conn(id) ON DELETE CASCADE, d TEXT NOT NULL, json TEXT NOT NULL, fetched INTEGER NOT NULL, PRIMARY KEY (conn_id, d));
+    CREATE TABLE IF NOT EXISTS biz_setting (k TEXT PRIMARY KEY, enc TEXT NOT NULL, updated INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS biz_extra (conn_id TEXT NOT NULL REFERENCES biz_conn(id) ON DELETE CASCADE, k TEXT NOT NULL, json TEXT NOT NULL, fetched INTEGER NOT NULL, PRIMARY KEY (conn_id, k));
   `);
 
@@ -35,6 +36,14 @@ export function setupBusiness({ db, dataDir, publicUrl, send, fail, readJson, co
   const seal = (obj) => { const iv = crypto.randomBytes(12); const c = crypto.createCipheriv('aes-256-gcm', KEY, iv); const b = Buffer.concat([c.update(JSON.stringify(obj)), c.final()]); return [iv, c.getAuthTag(), b].map((x) => x.toString('base64')).join('.'); };
   const unseal = (s) => { const [iv, tag, b] = s.split('.').map((x) => Buffer.from(x, 'base64')); const d = crypto.createDecipheriv('aes-256-gcm', KEY, iv); d.setAuthTag(tag); return JSON.parse(Buffer.concat([d.update(b), d.final()]).toString('utf8')); };
   const newId = () => crypto.randomBytes(9).toString('base64url');
+
+  // ---------- khoá máy chủ nhập từ web (mã hoá như token) ----------
+  function loadServerKeys() {
+    const web = {};
+    for (const r of db.prepare('SELECT k, enc FROM biz_setting').all()) { if (SERVER_KEYS[r.k]) { try { web[r.k] = unseal(r.enc).v; } catch { /* khoá hỏng: bỏ qua */ } } }
+    applyServerKeys(web);
+  }
+  loadServerKeys();
 
   // ---------- quyền ----------
   const ALLOWED = String(process.env.BUSINESS_USERS || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
@@ -193,6 +202,21 @@ export function setupBusiness({ db, dataDir, publicUrl, send, fail, readJson, co
       return send(res, 200, { now: Date.now(), tz: BIZ_TZ, today: dayIn(BIZ_TZ), providers: providersInfo(), connections: rows.map(publicConn), creds: creds.map((c) => ({ ...c, label: c.label === 'server-token' ? 'Server token' : c.label })) });
     }
 
+    // Khoá máy chủ: xem trạng thái, dán khoá mới (giá trị rỗng = xoá khoá đã nhập từ web, quay về .env).
+    if (p === '/api/business/server-keys' && m === 'GET') return send(res, 200, { keys: serverKeysInfo() });
+    if (p === '/api/business/server-keys' && m === 'PUT') {
+      const b = await readJson(req, 8192);
+      const k = String(b?.key || '');
+      const v = String(b?.value ?? '').trim();
+      if (!SERVER_KEYS[k]) return fail(res, 400, 'bad_key');
+      if (v.length > 1024 || /\s/.test(v)) return fail(res, 400, 'bad_value');
+      if (v) db.prepare('INSERT INTO biz_setting (k, enc, updated) VALUES (?, ?, ?) ON CONFLICT (k) DO UPDATE SET enc = excluded.enc, updated = excluded.updated').run(k, seal({ v }), Date.now());
+      else db.prepare('DELETE FROM biz_setting WHERE k = ?').run(k);
+      loadServerKeys();
+      console.log('Business server key', v ? 'set' : 'cleared', k);
+      return send(res, 200, { keys: serverKeysInfo() });
+    }
+
     // Bắt đầu OAuth: chuyển trình duyệt sang trang cấp quyền của nhà cung cấp.
     const om = p.match(/^\/api\/business\/oauth\/(google|meta|tiktok)\/(start|callback)$/);
     if (om && m === 'GET') {
@@ -240,7 +264,7 @@ export function setupBusiness({ db, dataDir, publicUrl, send, fail, readJson, co
         return back(`type=${type}&cred=${credId}${reCred ? '&re=1' : ''}`);
       } catch (e) {
         console.error('Business OAuth', prov, e.message);
-        return back(`err=token&type=${type}`);
+        return back(`err=${e.message === 'invalid_client' ? 'client' : 'token'}&type=${type}`);
       }
     }
 

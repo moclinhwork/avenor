@@ -86,6 +86,8 @@ export const listAccounts = (type, cred) => api(`/api/business/accounts?${new UR
 export const createConnection = (body) => api('/api/business/connections', { method: 'POST', body }).then((r) => { notifyChange(); return r; });
 export const syncConnection = (id, wait) => api(`/api/business/connections/${id}/sync${wait ? '?wait=1' : ''}`, { method: 'POST', body: {} }).then((r) => { notifyChange(); return r; });
 export const updateConnection = (id, body) => api(`/api/business/connections/${id}`, { method: 'PATCH', body }).then((r) => { notifyChange(); return r; });
+export const getServerKeys = () => api('/api/business/server-keys');
+export const setServerKey = (key, value) => api('/api/business/server-keys', { method: 'PUT', body: { key, value } }).then((r) => { notifyChange(); return r; });
 export const deleteConnection = (id) => api(`/api/business/connections/${id}`, { method: 'DELETE' }).then((r) => { notifyChange(); return r; });
 
 export const DEMO_PROVIDERS = {

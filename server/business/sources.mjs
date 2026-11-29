@@ -16,6 +16,8 @@ export async function http(url, { method = 'GET', headers = {}, body, form, time
   let j = null;
   const text = await r.text();
   try { j = text ? JSON.parse(text) : null; } catch { j = { raw: text.slice(0, 200) }; }
+  // Sai Client ID/secret trên máy chủ: không phải lỗi đăng nhập của người dùng, báo riêng để sửa khoá.
+  if (j?.error === 'invalid_client' || j?.error === 'unauthorized_client') throw new SourceError('invalid_client', r.status);
   if (r.status === 401 || j?.error === 'invalid_grant' || j?.error?.code === 190 || j?.error?.status === 'UNAUTHENTICATED') throw new AuthError();
   if (!r.ok || (j?.error && j.error.code !== 'ok' && typeof j.error === 'object' && j.error.message)) {
     const msg = j?.error?.message || j?.error_description || j?.error?.code || `http_${r.status}`;
@@ -31,12 +33,12 @@ const fromYmd = (s) => `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;
 const n = (v) => (v == null || v === '' ? 0 : Number(v));
 
 // ---------------- Google (một OAuth client cho Ads, GA4, YouTube; mỗi nguồn xin đúng phạm vi cần) ----------------
-export const GOOGLE_ID = env('BIZ_GOOGLE_CLIENT_ID', env('GOOGLE_CLIENT_ID'));
-export const GOOGLE_SECRET = env('BIZ_GOOGLE_CLIENT_SECRET', env('GOOGLE_CLIENT_SECRET'));
+export let GOOGLE_ID = env('BIZ_GOOGLE_CLIENT_ID', env('GOOGLE_CLIENT_ID'));
+export let GOOGLE_SECRET = env('BIZ_GOOGLE_CLIENT_SECRET', env('GOOGLE_CLIENT_SECRET'));
 const ADS_VER = env('GOOGLE_ADS_API_VERSION', 'v26');
 // Từ 9/2026 Google bỏ developer token (quyền truy cập theo Cloud project); chỉ gửi header nếu còn đặt.
 const ADS_DEV = env('GOOGLE_ADS_DEVELOPER_TOKEN');
-const ADS_LOGIN = env('GOOGLE_ADS_LOGIN_CUSTOMER_ID').replace(/\D/g, '');
+let ADS_LOGIN = env('GOOGLE_ADS_LOGIN_CUSTOMER_ID').replace(/\D/g, '');
 export const GOOGLE_SCOPES = {
   google_ads: ['https://www.googleapis.com/auth/adwords'],
   ga4: ['https://www.googleapis.com/auth/analytics.readonly'],
@@ -60,17 +62,17 @@ async function gaql(access, customer, query, loginId) {
 
 // ---------------- Meta ----------------
 const META_VER = env('META_API_VERSION', 'v26.0');
-export const META_ID = env('META_APP_ID');
-export const META_SECRET = env('META_APP_SECRET');
-export const META_SERVER_TOKEN = env('META_ACCESS_TOKEN');
+export let META_ID = env('META_APP_ID');
+export let META_SECRET = env('META_APP_SECRET');
+export let META_SERVER_TOKEN = env('META_ACCESS_TOKEN');
 const graph = (path, access, params = {}) => http(`https://graph.facebook.com/${META_VER}/${path}?${new URLSearchParams({ ...params, access_token: access })}`);
 const PURCHASE = ['omni_purchase', 'purchase', 'offsite_conversion.fb_pixel_purchase', 'onsite_web_purchase'];
 const MESSAGING = 'onsite_conversion.messaging_conversation_started_7d';
 const pickAction = (arr, types) => { for (const t of types) { const a = (arr || []).find((x) => x.action_type === t); if (a) return n(a.value); } return null; };
 
 // ---------------- TikTok ----------------
-export const TIKTOK_KEY = env('TIKTOK_CLIENT_KEY');
-export const TIKTOK_SECRET = env('TIKTOK_CLIENT_SECRET');
+export let TIKTOK_KEY = env('TIKTOK_CLIENT_KEY');
+export let TIKTOK_SECRET = env('TIKTOK_CLIENT_SECRET');
 export const TIKTOK_SCOPES = ['user.info.basic', 'user.info.profile', 'user.info.stats', 'video.list'];
 export async function tiktokRefresh(tok) {
   const j = await http('https://open.tiktokapis.com/v2/oauth/token/', { method: 'POST', form: { client_key: TIKTOK_KEY, client_secret: TIKTOK_SECRET, grant_type: 'refresh_token', refresh_token: tok.refresh } });
@@ -239,3 +241,33 @@ export const SOURCES = {
 };
 
 export { ymd };
+
+// ---------------- khoá máy chủ nhập từ web ----------------
+// Chủ sở hữu có thể dán khoá ở Business › Connections › Server keys thay vì gõ trên console VPS.
+// Giá trị nhập từ web (mã hoá trong DB, xem index.mjs) được ưu tiên hơn .env. Khoá bí mật không bao giờ trả về trình duyệt.
+export const SERVER_KEYS = {
+  BIZ_GOOGLE_CLIENT_ID: { group: 'google', label: 'Google OAuth Client ID', secret: false },
+  BIZ_GOOGLE_CLIENT_SECRET: { group: 'google', label: 'Google OAuth Client secret', secret: true },
+  GOOGLE_ADS_LOGIN_CUSTOMER_ID: { group: 'google', label: 'Google Ads manager (MCC) ID, optional', secret: false },
+  META_APP_ID: { group: 'meta', label: 'Meta App ID', secret: false },
+  META_APP_SECRET: { group: 'meta', label: 'Meta App secret', secret: true },
+  META_ACCESS_TOKEN: { group: 'meta', label: 'Meta System User token (instead of an app)', secret: true },
+  TIKTOK_CLIENT_KEY: { group: 'tiktok', label: 'TikTok Client key', secret: false },
+  TIKTOK_CLIENT_SECRET: { group: 'tiktok', label: 'TikTok Client secret', secret: true },
+};
+const ENV_KEYS = { BIZ_GOOGLE_CLIENT_ID: GOOGLE_ID, BIZ_GOOGLE_CLIENT_SECRET: GOOGLE_SECRET, GOOGLE_ADS_LOGIN_CUSTOMER_ID: ADS_LOGIN, META_APP_ID: META_ID, META_APP_SECRET: META_SECRET, META_ACCESS_TOKEN: META_SERVER_TOKEN, TIKTOK_CLIENT_KEY: TIKTOK_KEY, TIKTOK_CLIENT_SECRET: TIKTOK_SECRET };
+let WEB_KEYS = {};
+export function applyServerKeys(web) {
+  WEB_KEYS = { ...web };
+  const v = (k) => WEB_KEYS[k] || ENV_KEYS[k] || '';
+  GOOGLE_ID = v('BIZ_GOOGLE_CLIENT_ID'); GOOGLE_SECRET = v('BIZ_GOOGLE_CLIENT_SECRET'); ADS_LOGIN = v('GOOGLE_ADS_LOGIN_CUSTOMER_ID').replace(/\D/g, '');
+  META_ID = v('META_APP_ID'); META_SECRET = v('META_APP_SECRET'); META_SERVER_TOKEN = v('META_ACCESS_TOKEN');
+  TIKTOK_KEY = v('TIKTOK_CLIENT_KEY'); TIKTOK_SECRET = v('TIKTOK_CLIENT_SECRET');
+}
+/** Trạng thái từng khoá cho trình duyệt: khoá thường hiện giá trị, khoá bí mật chỉ cho biết đã đặt hay chưa. */
+export function serverKeysInfo() {
+  return Object.entries(SERVER_KEYS).map(([k, d]) => {
+    const val = WEB_KEYS[k] || ENV_KEYS[k] || '';
+    return { key: k, ...d, set: !!val, source: WEB_KEYS[k] ? 'web' : ENV_KEYS[k] ? 'env' : null, value: d.secret ? null : val || null };
+  });
+}

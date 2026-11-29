@@ -81,6 +81,23 @@ test('Business API checks the Avenor user', async () => {
   assert.ok(!r.body.providers.google_ads.missing.includes('GOOGLE_ADS_DEVELOPER_TOKEN'));
 });
 
+test('Server keys pasted on the web configure Google; secrets are never returned', async () => {
+  assert.equal((await call('PUT', '/api/business/server-keys', { key: 'BIZ_GOOGLE_CLIENT_SECRET', value: 'x' }, { id: 'u2' })).status, 403);
+  assert.equal((await call('PUT', '/api/business/server-keys', { key: 'NOPE', value: 'x' })).status, 400);
+  assert.equal((await call('PUT', '/api/business/server-keys', { key: 'BIZ_GOOGLE_CLIENT_SECRET', value: 'a b' })).status, 400);
+  await call('PUT', '/api/business/server-keys', { key: 'BIZ_GOOGLE_CLIENT_ID', value: '123-abc.apps.googleusercontent.com' });
+  const r = await call('PUT', '/api/business/server-keys', { key: 'BIZ_GOOGLE_CLIENT_SECRET', value: ' GOCSPX-Secret123 ' });
+  const sec = r.body.keys.find((k) => k.key === 'BIZ_GOOGLE_CLIENT_SECRET');
+  assert.equal(sec.set, true); assert.equal(sec.value, null); assert.equal(sec.source, 'web');
+  assert.ok(!JSON.stringify(r.body).includes('GOCSPX'));
+  assert.ok(!JSON.stringify(db.prepare('SELECT * FROM biz_setting').all()).includes('GOCSPX'), 'stored encrypted');
+  assert.equal(r.body.keys.find((k) => k.key === 'BIZ_GOOGLE_CLIENT_ID').value, '123-abc.apps.googleusercontent.com');
+  assert.equal((await call('GET', '/api/business/connections')).body.providers.google_ads.configured, true);
+  await call('PUT', '/api/business/server-keys', { key: 'BIZ_GOOGLE_CLIENT_ID', value: '' });
+  await call('PUT', '/api/business/server-keys', { key: 'BIZ_GOOGLE_CLIENT_SECRET', value: '' });
+  assert.equal((await call('GET', '/api/business/connections')).body.providers.google_ads.configured, false);
+});
+
 test('Sales connection: connect, read range, zero days', async () => {
   const c = await call('POST', '/api/business/connections', { type: 'sales', name: 'Mộc Linh Sales' });
   assert.equal(c.body.connection.status, 'connected');
