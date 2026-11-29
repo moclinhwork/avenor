@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import Icon from '../../ui/Icon.jsx';
 import { SERVER } from '../../core/platform.js';
-import { createConnection, deleteConnection, listAccounts, startOAuth, syncConnection } from './api.js';
+import { createConnection, deleteConnection, getServerKeys, listAccounts, setServerKey, startOAuth, syncConnection } from './api.js';
 import { ago, fmtStamp } from './metrics.js';
 import { Confirm, StateBox, StatusChip, TYPE_ICON, TYPE_LABEL } from './ui.jsx';
 
@@ -16,13 +16,13 @@ const WHAT = {
 };
 const SETUP = {
   sales: 'Mount the Sales data folder into Avenor (SALES_DATA_DIR in /opt/avenor/.env, default /opt/sothuchi/data) and run deploy/install.sh.',
-  google_ads: 'Create a Google OAuth client (no developer token needed), then run: bash deploy/set-business.sh google',
-  meta_ads: 'Create a Meta app with Facebook Login (ads_read) or a System User token, then run: bash deploy/set-business.sh meta',
-  ga4: 'Create a Google OAuth client with the Analytics Data API enabled, then run: bash deploy/set-business.sh google',
-  youtube: 'Create a Google OAuth client with YouTube Data API v3 and YouTube Analytics API enabled, then run: bash deploy/set-business.sh google',
-  tiktok: 'Create a TikTok app with Login Kit and Display API, then run: bash deploy/set-business.sh tiktok',
+  google_ads: 'Create a Google OAuth client (no developer token needed), then paste its keys under Server keys at the bottom of this page.',
+  meta_ads: 'Create a Meta app with Facebook Login (ads_read) or a System User token, then paste its keys under Server keys at the bottom of this page.',
+  ga4: 'Create a Google OAuth client with the Analytics Data API enabled, then paste its keys under Server keys at the bottom of this page.',
+  youtube: 'Create a Google OAuth client with YouTube Data API v3 and YouTube Analytics API enabled, then paste its keys under Server keys at the bottom of this page.',
+  tiktok: 'Create a TikTok app with Login Kit and Display API, then paste its keys under Server keys at the bottom of this page.',
 };
-const OAUTH_ERR = { denied: 'You cancelled the permission screen.', scope: 'Not all read permissions were granted. Try again and allow every requested permission.', token: 'The provider did not confirm the sign-in. Try again.', state: 'The sign-in took too long. Try again.', not_configured: 'This source is not set up on the server yet.' };
+const OAUTH_ERR = { denied: 'You cancelled the permission screen.', scope: 'Not all read permissions were granted. Try again and allow every requested permission.', token: 'The provider did not confirm the sign-in. Try again.', state: 'The sign-in took too long. Try again.', not_configured: 'This source is not set up on the server yet.', client: 'The provider rejected the Client ID or secret saved on the server. Paste them again under Server keys below, then connect again.' };
 
 export default function Connections({ ctx }) {
   const { params, nav, connsState, providers, demo, notify } = ctx;
@@ -101,6 +101,7 @@ export default function Connections({ ctx }) {
           </section>
         );
       })}
+      {SERVER && !demo && <ServerKeys notify={notify} open={params.err === 'client' || Object.values(providers).some((p) => p.configured === false && p.provider)} />}
       {picking && <Picker key={`${picking.type}${picking.cred || ''}`} pick={picking} onClose={() => { setPicking(null); clearQuery(); }} notify={notify} existing={list} />}
       {confirm && <Confirm text={`Disconnect ${confirm.name}? Saved numbers for it are deleted; you can connect again later.`} yes="Disconnect" danger onNo={() => setConfirm(null)} onYes={() => { const c = confirm; setConfirm(null); run(`d${c.id}`, () => deleteConnection(c.id), 'Disconnected'); }} />}
     </div>
@@ -162,3 +163,45 @@ function Picker({ pick, onClose, notify, existing }) {
   );
 }
 const defName = (type, a) => (type === 'sales' ? 'Mộc Linh Sales' : `${TYPE_LABEL[type]} · ${a.name}`).slice(0, 80);
+
+// Khoá máy chủ: dán Client ID / secret ngay trên web (gửi qua HTTPS, lưu mã hoá trên máy chủ, không bao giờ hiện lại khoá bí mật).
+const GROUP = { google: 'Google (Ads, GA4, YouTube)', meta: 'Meta Ads', tiktok: 'TikTok' };
+function ServerKeys({ notify, open }) {
+  const [st, setSt] = useState({ loading: true, keys: [], error: null });
+  const [draft, setDraft] = useState({});
+  const [saving, setSaving] = useState('');
+  const load = () => getServerKeys().then((r) => setSt({ loading: false, keys: r.keys || [], error: null }), (e) => setSt({ loading: false, keys: [], error: e.code || 'error' }));
+  useEffect(() => { load(); }, []);
+  const save = async (k, value) => {
+    setSaving(k);
+    try {
+      const r = await setServerKey(k.key, value);
+      setSt({ loading: false, keys: r.keys || [], error: null });
+      setDraft((d) => ({ ...d, [k.key]: '' }));
+      notify(value ? `${k.label} saved` : `${k.label} cleared`);
+    } catch (e) { notify(e.code === 'bad_value' ? 'Remove spaces or line breaks and try again' : 'Could not save, try again'); }
+    setSaving('');
+  };
+  return (
+    <details className="card bz-card" open={open}>
+      <summary style={{ cursor: 'pointer' }}><h3 style={{ display: 'inline' }}><Icon name="key" size={16} /> Server keys</h3></summary>
+      <p className="faint" style={{ fontSize: 12.5, margin: '8px 0 10px' }}>Paste the keys from Google Cloud, Meta or TikTok here instead of typing them on the server console. They are sent over HTTPS and stored encrypted on the Avenor server. Secrets are never shown again; a key saved here replaces the one in the server's .env.</p>
+      {st.loading ? <StateBox kind="loading" /> : st.error ? <StateBox kind="error" title="Couldn't load server keys" action="Retry" onAction={load} /> : Object.keys(GROUP).map((g) => (
+        <div key={g} style={{ display: 'grid', gap: 10, marginBottom: 14 }}>
+          <b style={{ fontSize: 13 }}>{GROUP[g]}</b>
+          {st.keys.filter((k) => k.group === g).map((k) => (
+            <div key={k.key} className="field">
+              <label htmlFor={`sk-${k.key}`}>{k.label} <span className="faint" style={{ fontWeight: 400 }}>{k.set ? (k.secret ? '· saved' : '') : '· not set'}{k.source === 'env' ? ' (from .env)' : ''}</span></label>
+              {!k.secret && k.value && <small className="faint" style={{ overflowWrap: 'anywhere' }}>Current: {k.value}</small>}
+              <div style={{ display: 'flex', gap: 6 }}>
+                <input id={`sk-${k.key}`} className="input" style={{ flex: 1, minWidth: 0 }} type={k.secret ? 'password' : 'text'} autoComplete="off" spellCheck={false} placeholder={k.secret ? (k.set ? 'Paste a new value to replace' : 'Paste here') : 'Paste here'} value={draft[k.key] || ''} onChange={(e) => setDraft((d) => ({ ...d, [k.key]: e.target.value.trim() }))} />
+                <button className="btn sm" disabled={!draft[k.key] || saving === k.key} onClick={() => save(k, draft[k.key])}>Save</button>
+              </div>
+              {k.source === 'web' && <button className="link" style={{ justifySelf: 'start', fontSize: 12 }} disabled={saving === k.key} onClick={() => save(k, '')}>Clear the value saved here</button>}
+            </div>
+          ))}
+        </div>
+      ))}
+    </details>
+  );
+}
