@@ -4,7 +4,7 @@
 // GA4 Data API v1beta + Admin API v1beta, YouTube Data API v3 + YouTube Analytics API v2, TikTok Display API v2.
 const env = (k, d = '') => process.env[k] || d;
 
-export class AuthError extends Error { constructor(m = 'needs_authorization') { super(m); this.code = 'needs_authorization'; } }
+export class AuthError extends Error { constructor(m = 'needs_authorization', detail = '') { super(m); this.code = 'needs_authorization'; this.detail = detail; } }
 export class SourceError extends Error { constructor(m, status) { super(m); this.code = 'source_error'; this.status = status; } }
 
 export async function http(url, { method = 'GET', headers = {}, body, form, timeout = 20000 } = {}) {
@@ -18,11 +18,11 @@ export async function http(url, { method = 'GET', headers = {}, body, form, time
   try { j = text ? JSON.parse(text) : null; } catch { j = { raw: text.slice(0, 200) }; }
   // Sai Client ID/secret trên máy chủ: không phải lỗi đăng nhập của người dùng, báo riêng để sửa khoá.
   if (j?.error === 'invalid_client' || j?.error === 'unauthorized_client') throw new SourceError('invalid_client', r.status);
-  if (r.status === 401 || j?.error === 'invalid_grant' || j?.error?.code === 190 || j?.error?.status === 'UNAUTHENTICATED') throw new AuthError();
+  if (r.status === 401 || j?.error === 'invalid_grant' || j?.error?.code === 190 || j?.error?.status === 'UNAUTHENTICATED') throw new AuthError('needs_authorization', String(j?.error?.message || j?.error_description || j?.error || `http_${r.status}`).slice(0, 300));
   if (!r.ok || (j?.error && j.error.code !== 'ok' && typeof j.error === 'object' && j.error.message)) {
     const msg = j?.error?.message || j?.error_description || j?.error?.code || `http_${r.status}`;
     if (/CLOUD_PROJECT_NOT_APPROVED|DEVELOPER_TOKEN_NOT_APPROVED/.test(text)) throw new SourceError('Google Cloud project needs Google Ads API Explorer access (Cloud Console > Google Ads API > Overview > Request access)', r.status);
-    if (r.status === 403 && /permission|scope|insufficient/i.test(String(msg))) throw new AuthError('missing_permission');
+    if (r.status === 403 && /permission|scope|insufficient/i.test(String(msg))) throw new AuthError('missing_permission', String(msg).slice(0, 300));
     throw new SourceError(String(msg).slice(0, 240), r.status);
   }
   return j;

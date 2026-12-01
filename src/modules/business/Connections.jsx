@@ -22,7 +22,7 @@ const SETUP = {
   youtube: 'Create a Google OAuth client with YouTube Data API v3 and YouTube Analytics API enabled, then paste its keys under Server keys at the bottom of this page.',
   tiktok: 'Create a TikTok app with Login Kit and Display API, then paste its keys under Server keys at the bottom of this page.',
 };
-const OAUTH_ERR = { denied: 'You cancelled the permission screen.', scope: 'Not all read permissions were granted. Try again and allow every requested permission.', token: 'The provider did not confirm the sign-in. Try again.', state: 'The sign-in took too long. Try again.', not_configured: 'This source is not set up on the server yet.', client: 'The provider rejected the Client ID or secret saved on the server. Paste them again under Server keys below, then connect again.' };
+const OAUTH_ERR = { denied: 'You cancelled the permission screen.', scope: 'Not all read permissions were granted. Try again and allow every requested permission.', token: 'The provider did not confirm the sign-in. Try again.', state: 'The sign-in came back in a different browser or took too long. Start Connect and finish it in the same browser (on a phone, open avenor.moclinh.vn in the browser instead of the home-screen app).', not_configured: 'This source is not set up on the server yet.', client: 'The provider rejected the Client ID or secret saved on the server. Paste them again under Server keys below, then connect again.' };
 
 export default function Connections({ ctx }) {
   const { params, nav, connsState, providers, demo, notify } = ctx;
@@ -139,7 +139,7 @@ function Picker({ pick, onClose, notify, existing }) {
         <div className="sheet-grip" />
         <h3 style={{ fontSize: 17, marginBottom: 10 }}>{pick.type === 'sales' ? 'Connect Sales' : `Choose ${pick.type === 'ga4' ? 'a property' : pick.type === 'youtube' || pick.type === 'tiktok' ? 'a channel' : 'an ad account'}`}</h3>
         {st.loading ? <StateBox kind="loading" />
-          : st.error ? <StateBox kind="error" title="Couldn't list accounts" text={st.error === 'needs_auth' ? 'Access was not granted or has expired. Connect again.' : st.error === 'sales_db_missing' ? `Sales database not found in the container (${st.detail}). See the VPS setup steps.` : st.error === 'sales_db_unreadable' ? 'Avenor has no read permission on the Sales database. See the VPS setup steps.' : st.error} />
+          : st.error ? <StateBox kind="error" title="Couldn't list accounts" text={st.error === 'needs_auth' ? `Access was not granted or has expired. Connect again.${st.detail ? ` Google said: ${st.detail}` : ''}` : st.error === 'sales_db_missing' ? `Sales database not found in the container (${st.detail}). See the VPS setup steps.` : st.error === 'sales_db_unreadable' ? 'Avenor has no read permission on the Sales database. See the VPS setup steps.' : st.error} />
             : !st.accounts.length ? <StateBox kind="empty" title="No accounts found" text="This login has no accounts Avenor can read. Sign in with another account." />
               : (
                 <div className="bz-pick">
@@ -194,7 +194,7 @@ function ServerKeys({ notify, open }) {
               <label htmlFor={`sk-${k.key}`}>{k.label} <span className="faint" style={{ fontWeight: 400 }}>{k.set ? (k.secret ? '· saved' : '') : '· not set'}{k.source === 'env' ? ' (from .env)' : ''}</span></label>
               {!k.secret && k.value && <small className="faint" style={{ overflowWrap: 'anywhere' }}>Current: {k.value}</small>}
               <div style={{ display: 'flex', gap: 6 }}>
-                <input id={`sk-${k.key}`} className="input" style={{ flex: 1, minWidth: 0 }} type={k.secret ? 'password' : 'text'} autoComplete="off" spellCheck={false} placeholder={k.secret ? (k.set ? 'Paste a new value to replace' : 'Paste here') : 'Paste here'} value={draft[k.key] || ''} onChange={(e) => setDraft((d) => ({ ...d, [k.key]: e.target.value.trim() }))} />
+                <input id={`sk-${k.key}`} className="input" style={{ flex: 1, minWidth: 0 }} type={k.secret ? 'password' : 'text'} name={`avenor-server-key-${k.key}`} autoComplete={k.secret ? 'new-password' : 'off'} data-lpignore="true" data-1p-ignore="true" spellCheck={false} placeholder={k.secret ? (k.set ? 'Paste a new value to replace' : 'Paste here') : 'Paste here'} value={draft[k.key] || ''} onChange={(e) => setDraft((d) => ({ ...d, [k.key]: e.target.value.trim() }))} />
                 <button className="btn sm" disabled={!draft[k.key] || saving === k.key} onClick={() => save(k, draft[k.key])}>Save</button>
               </div>
               {k.source === 'web' && <button className="link" style={{ justifySelf: 'start', fontSize: 12 }} disabled={saving === k.key} onClick={() => save(k, '')}>Clear the value saved here</button>}
