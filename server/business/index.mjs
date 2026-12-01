@@ -236,7 +236,7 @@ export function setupBusiness({ db, dataDir, publicUrl, send, fail, readJson, co
         return send(res, 302, '', { Location: loc, 'Set-Cookie': cookie('avenor_biz_state', state, 900) });
       }
       const state = q('state');
-      if (!state || state !== cookies(req).avenor_biz_state) return back('err=state');
+      if (!state || state !== cookies(req).avenor_biz_state) { console.error('Business OAuth', prov, 'state mismatch', cookies(req).avenor_biz_state ? 'cookie differs' : 'no cookie'); return back('err=state'); }
       const [, type, reCred] = state.split('.');
       if (q('error')) return back(`err=denied&type=${type}`);
       try {
@@ -263,7 +263,7 @@ export function setupBusiness({ db, dataDir, publicUrl, send, fail, readJson, co
         }
         return back(`type=${type}&cred=${credId}${reCred ? '&re=1' : ''}`);
       } catch (e) {
-        console.error('Business OAuth', prov, e.message);
+        console.error('Business OAuth', prov, e.message, e.detail || '');
         return back(`err=${e.message === 'invalid_client' ? 'client' : 'token'}&type=${type}`);
       }
     }
@@ -281,7 +281,7 @@ export function setupBusiness({ db, dataDir, publicUrl, send, fail, readJson, co
       const cred = credId && credRow(credId, user.id);
       if (!cred || cred.provider !== src.provider) return fail(res, 404, 'cred_not_found');
       try { return send(res, 200, { accounts: await src.listAccounts(await accessFor(cred)), cred: cred.id }); }
-      catch (e) { return send(res, 200, { accounts: [], error: e instanceof AuthError ? 'needs_auth' : String(e.message || e).slice(0, 240) }); }
+      catch (e) { console.error('Business accounts', type, e.message, e.detail || ''); return send(res, 200, { accounts: [], error: e instanceof AuthError ? 'needs_auth' : String(e.message || e).slice(0, 240), detail: e.detail || null }); }
     }
 
     if (p === '/api/business/connections' && m === 'POST') {
