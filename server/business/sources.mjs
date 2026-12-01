@@ -178,9 +178,14 @@ export const SOURCES = {
       const top = ads.slice(0, 40);
       if (top.length) {
         try {
-          const j = await graph('', access, { ids: top.map((a) => a.id).join(','), fields: 'effective_status,creative{thumbnail_url}' });
-          for (const a of top) { const x = j?.[a.id]; if (x) { a.status = x.effective_status || null; a.thumb = x.creative?.thumbnail_url || null; } }
-        } catch { /* thiếu ảnh/trạng thái không làm hỏng báo cáo */ }
+          // Đọc qua cạnh /ads của tài khoản (quyền "Xem hiệu quả" vẫn đọc được), lọc đúng các mẫu cần.
+          const j = await graph(`act_${conn.account_id}/ads`, access, {
+            fields: 'id,effective_status,creative{thumbnail_url}', limit: '100',
+            filtering: JSON.stringify([{ field: 'ad.id', operator: 'IN', value: top.map((a) => a.id) }]),
+          });
+          const by = new Map((j?.data || []).map((x) => [String(x.id), x]));
+          for (const a of top) { const x = by.get(String(a.id)); if (x) { a.status = x.effective_status || null; a.thumb = x.creative?.thumbnail_url || null; } }
+        } catch (e) { console.error('Meta ad status/thumbnails', conn.account_id, e.message, e.detail || ''); /* thiếu ảnh/trạng thái không làm hỏng báo cáo */ }
       }
       return {
         campaigns: camp.map((r) => ({ id: r.campaign_id, name: r.campaign_name || r.campaign_id, objective: r.objective || null, frequency: r.frequency == null ? null : n(r.frequency), ...metaRow(r) })).sort((a, b) => b.spend - a.spend),
