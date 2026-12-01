@@ -72,6 +72,22 @@ export let META_SERVER_TOKEN = env('META_ACCESS_TOKEN');
 const graph = (path, access, params = {}) => http(`https://graph.facebook.com/${META_VER}/${path}?${new URLSearchParams({ ...params, access_token: access })}`);
 const PURCHASE = ['omni_purchase', 'purchase', 'offsite_conversion.fb_pixel_purchase', 'onsite_web_purchase'];
 const MESSAGING = 'onsite_conversion.messaging_conversation_started_7d';
+const LEAD = ['lead', 'onsite_conversion.lead_grouped', 'offsite_conversion.fb_pixel_lead'];
+const LINK = ['link_click'];
+// Một dòng insights của Meta → số liệu gọn (chung cho chiến dịch, nhóm, mẫu quảng cáo và các phân khúc).
+const metaRow = (r) => ({
+  spend: n(r.spend), impressions: n(r.impressions), reach: r.reach == null ? null : n(r.reach), clicks: n(r.clicks),
+  linkClicks: pickAction(r.actions, LINK) ?? (r.inline_link_clicks == null ? null : n(r.inline_link_clicks)),
+  purchases: pickAction(r.actions, PURCHASE), purchaseValue: pickAction(r.action_values, PURCHASE),
+  messaging: pickAction(r.actions, [MESSAGING]), leads: pickAction(r.actions, LEAD),
+});
+// Lấy hết các trang insights (tối đa 10 trang, mỗi trang 200 dòng).
+async function metaInsights(conn, access, from, to, params) {
+  const out = [];
+  let next = `https://graph.facebook.com/${META_VER}/act_${conn.account_id}/insights?${new URLSearchParams({ time_range: JSON.stringify({ since: from, until: to }), limit: '200', access_token: access, ...params })}`;
+  for (let i = 0; next && i < 10; i++) { const j = await http(next); out.push(...(j?.data || [])); next = j?.paging?.next || null; }
+  return out;
+}
 const pickAction = (arr, types) => { for (const t of types) { const a = (arr || []).find((x) => x.action_type === t); if (a) return n(a.value); } return null; };
 
 // ---------------- TikTok ----------------
@@ -146,6 +162,33 @@ export const SOURCES = {
       }
       const hasConv = out.some((d) => d.conversions != null);
       return { meta: { hasConversions: hasConv, conversionLabel: 'Purchases' }, days: out.map((d) => ({ ...d, conversions: hasConv ? (d.conversions || 0) : null, convValue: hasConv ? (d.convValue || 0) : null })) };
+    },
+    // Phân tích sâu cho một kỳ: theo chiến dịch, nhóm quảng cáo, mẫu quảng cáo, vị trí hiển thị, tuổi/giới tính.
+    async extra(conn, access, from, to) {
+      const base = 'spend,impressions,reach,clicks,inline_link_clicks,actions,action_values';
+      const [camp, adset, ad, place, demo] = await Promise.all([
+        metaInsights(conn, access, from, to, { level: 'campaign', fields: `campaign_id,campaign_name,objective,frequency,${base}` }),
+        metaInsights(conn, access, from, to, { level: 'adset', fields: `campaign_id,adset_id,adset_name,frequency,${base}` }),
+        metaInsights(conn, access, from, to, { level: 'ad', fields: `campaign_id,adset_id,ad_id,ad_name,frequency,${base}` }),
+        metaInsights(conn, access, from, to, { level: 'account', breakdowns: 'publisher_platform,platform_position', fields: base }),
+        metaInsights(conn, access, from, to, { level: 'account', breakdowns: 'age,gender', fields: base }),
+      ]);
+      const ads = ad.map((r) => ({ id: r.ad_id, name: r.ad_name || r.ad_id, campaignId: r.campaign_id, adsetId: r.adset_id, frequency: r.frequency == null ? null : n(r.frequency), ...metaRow(r) })).sort((a, b) => b.spend - a.spend);
+      // Trạng thái và ảnh thu nhỏ của các mẫu chi nhiều nhất (một lần gọi theo ids).
+      const top = ads.slice(0, 40);
+      if (top.length) {
+        try {
+          const j = await graph('', access, { ids: top.map((a) => a.id).join(','), fields: 'effective_status,creative{thumbnail_url}' });
+          for (const a of top) { const x = j?.[a.id]; if (x) { a.status = x.effective_status || null; a.thumb = x.creative?.thumbnail_url || null; } }
+        } catch { /* thiếu ảnh/trạng thái không làm hỏng báo cáo */ }
+      }
+      return {
+        campaigns: camp.map((r) => ({ id: r.campaign_id, name: r.campaign_name || r.campaign_id, objective: r.objective || null, frequency: r.frequency == null ? null : n(r.frequency), ...metaRow(r) })).sort((a, b) => b.spend - a.spend),
+        adsets: adset.map((r) => ({ id: r.adset_id, name: r.adset_name || r.adset_id, campaignId: r.campaign_id, frequency: r.frequency == null ? null : n(r.frequency), ...metaRow(r) })).sort((a, b) => b.spend - a.spend),
+        ads,
+        placements: place.map((r) => ({ name: [r.publisher_platform, r.platform_position].filter(Boolean).join(' · '), ...metaRow(r) })).filter((r) => r.spend > 0 || r.impressions > 0).sort((a, b) => b.spend - a.spend),
+        audience: demo.map((r) => ({ age: r.age, gender: r.gender, ...metaRow(r) })).filter((r) => r.spend > 0 || r.impressions > 0),
+      };
     },
     open: (c) => `https://adsmanager.facebook.com/adsmanager/manage/campaigns?act=${encodeURIComponent(c.account_id)}`,
   },

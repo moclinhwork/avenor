@@ -1144,3 +1144,33 @@ button.bz-kpi { cursor: pointer; }
 .bz-home-vals em { font-style: normal; font-size: 12px; font-weight: 600; }
 .bz-home-vals em.good { color: var(--good); } .bz-home-vals em.rose { color: var(--rose); }
 .bz-row-head { display: grid; gap: 8px; }
+
+/* Business › Meta Ads analysis */
+.bz-recs { display: grid; gap: 8px; }
+.bz-rec { padding: 10px 12px; border-radius: var(--r-sm); background: var(--surface-3); border-left: 3px solid var(--line); display: grid; gap: 4px; min-width: 0; }
+.bz-rec.rose { background: var(--rose-soft); border-left-color: var(--rose); }
+.bz-rec.amber { background: var(--amber-soft); border-left-color: var(--amber); }
+.bz-rec.good { background: var(--good-soft); border-left-color: var(--good); }
+.bz-rec-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 14px; }
+.bz-rec.rose .bz-rec-head svg, .bz-rec.rose .bz-rec-tag { color: var(--rose); }
+.bz-rec.amber .bz-rec-head svg, .bz-rec.amber .bz-rec-tag { color: var(--amber); }
+.bz-rec.good .bz-rec-head svg, .bz-rec.good .bz-rec-tag { color: var(--good); }
+.bz-rec-tag { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.bz-rec p { margin: 0; font-size: 13px; color: var(--text); }
+.bz-rec ul { margin: 2px 0 0; padding: 0; list-style: none; display: grid; gap: 3px; }
+.bz-rec li { display: grid; gap: 0; font-size: 12.5px; min-width: 0; padding-top: 3px; border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent); }
+.bz-rec li span { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.bz-rec li small { color: var(--muted); }
+.bz-ad { align-items: flex-start; }
+.bz-ad-name { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.bz-thumb { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; background: var(--surface-3); flex-shrink: 0; display: block; }
+.bz-pill { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--surface-3); color: var(--muted); }
+.bz-li-amt small { display: block; font-size: 11.5px; font-weight: 500; color: var(--muted); }
+.bz-li-main small b.good { color: var(--good); } .bz-li-main small b.rose { color: var(--rose); }
+.bz-heat { display: grid; gap: 4px; font-size: 12px; align-items: stretch; }
+.bz-heat > b { font-weight: 600; color: var(--muted); align-self: center; text-align: center; }
+.bz-heat > b:nth-child(n) { overflow-wrap: anywhere; }
+.bz-heat-cell { display: grid; place-items: center; padding: 7px 4px; border-radius: 8px; background: color-mix(in srgb, var(--sky) calc(var(--a, 0) * 100%), var(--surface-3)); text-align: center; min-width: 0; }
+.bz-heat-cell b { font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.bz-heat-cell small { font-size: 10.5px; color: var(--muted); }
+.bz-heat-cell.good b { color: var(--good); } .bz-heat-cell.rose b { color: var(--rose); }

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import Icon from '../../ui/Icon.jsx';
 import { useExtra, useRange } from './api.js';
 import { adsTotals, delta, fmtInt, fmtMoney, fmtMoneyShort, fmtNum, fmtPct, series, webTotals, TZ, addDay, vnToday } from './metrics.js';
+import MetaInsights from './MetaInsights.jsx';
 import { DayBars, Kpi, NotConnected, PeriodBar, Section, Seg, Source, StateBox, StatusChip, TYPE_LABEL } from './ui.jsx';
 
 export function useAds(conn, p, demo) {
@@ -82,6 +83,7 @@ function Ads({ ctx, conn }) {
           <DayBars pts={pts} format={fmtM} color={conn.type === 'meta_ads' ? 'var(--sky)' : 'var(--lav)'} highlight={p.to} />
         </Section>
       )}
+      {conn.type === 'meta_ads' && !noData && <MetaInsights ctx={ctx} conn={conn} cur={{ data: cur.data, t }} prev={{ t: t0 }} />}
       {conn.openUrl && <a className="btn ghost sm" style={{ justifySelf: 'start' }} href={conn.openUrl} target="_blank" rel="noreferrer"><Icon name="external" size={14} />Open {conn.type === 'meta_ads' ? 'Ads Manager' : 'Google Ads'}</a>}
     </>
   );

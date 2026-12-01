@@ -68,6 +68,32 @@ export function demoData(conn, from, to) {
 export function demoExtra(conn, from, to) {
   const r = rnd(hash(conn.type + from + to));
   if (conn.type === 'ga4') return { extra: { uniqueUsers: Math.round(360 * Math.min(31, Math.max(1, (Date.parse(to) - Date.parse(from)) / 864e5 + 1)) * 0.7), channels: [['Organic Search', 0.42], ['Paid Social', 0.24], ['Direct', 0.18], ['Paid Search', 0.1], ['Referral', 0.06]].map(([name, f]) => ({ name, sessions: Math.round(9000 * f) })), landing: ['/', '/tranh-truc-chi', '/ban-tho', '/lien-he', '/blog/cach-chon-tranh'].map((path, i) => ({ path, sessions: Math.round(3000 / (i + 1)), engaged: Math.round(1700 / (i + 1)) })), keyEvents: [{ name: 'generate_lead', count: 86 }, { name: 'click_zalo', count: 142 }] }, fetchedAt: conn.lastOk, demo: true };
+  if (conn.type === 'meta_ads') return { extra: demoMeta(r), fetchedAt: conn.lastOk, demo: true };
   const vids = Array.from({ length: 5 }, (_, i) => ({ id: `v${i}`, title: ['Cách treo tranh trúc chỉ hợp phong thủy', 'Quy trình làm ban thờ gỗ gõ', 'Review phòng thờ chung cư 70m²', 'Tranh Sen — từ phác thảo đến hoàn thiện', '5 lỗi khi chọn ban thờ'][i], thumb: '', published: `${addDay(to, -i * 5 - 2)}T03:00:00Z`, url: '', views: Math.round(12000 / (i + 1) * (0.8 + r() * 0.4)), watchMinutes: Math.round(30000 / (i + 1)), likes: Math.round(600 / (i + 1)), comments: Math.round(40 / (i + 1)), shares: Math.round(25 / (i + 1)), subsGained: Math.round(80 / (i + 1)) }));
   return { extra: { videos: vids, lifetime: conn.type === 'tiktok' }, fetchedAt: conn.lastOk, demo: true };
+}
+
+// Meta Ads mẫu: đủ các trường hợp để phần phân tích có gì để nói (mẫu tốt, mẫu tốn tiền không ra kết quả, tần suất cao...).
+function demoMeta(r) {
+  const row = (spend, impressions, linkClicks, messaging, freq) => ({ spend, impressions, reach: Math.round(impressions / freq), clicks: Math.round(linkClicks * 1.6), linkClicks, purchases: null, purchaseValue: null, messaging, leads: null, frequency: freq });
+  const ads = [
+    ['Video xưởng làm tranh — hook 3s', 'a1', 's1', 'c1', row(6200000, 410000, 5200, 92, 2.1)],
+    ['Ảnh Tranh Sen phòng khách', 'a2', 's1', 'c1', row(4100000, 300000, 2900, 41, 2.3)],
+    ['Carousel ban thờ gỗ gõ', 'a3', 's2', 'c2', row(3600000, 260000, 1300, 12, 4.1)],
+    ['Ảnh tĩnh giảm giá 10%', 'a4', 's2', 'c2', row(1900000, 150000, 420, 0, 4.4)],
+    ['Reels khách nhận tranh', 'a5', 's3', 'c3', row(1200000, 140000, 2100, 31, 1.6)],
+  ].map(([name, id, adsetId, campaignId, m]) => ({ id, name, adsetId, campaignId, status: id === 'a4' ? 'PAUSED' : 'ACTIVE', thumb: null, ...m }));
+  const group = (k, names) => Object.entries(names).map(([id, name]) => {
+    const xs = ads.filter((a) => a[k] === id);
+    const s = (f) => xs.reduce((a, x) => a + (x[f] || 0), 0);
+    return { id, name, ...(k === 'adsetId' ? { campaignId: xs[0].campaignId } : {}), spend: s('spend'), impressions: s('impressions'), reach: s('reach'), clicks: s('clicks'), linkClicks: s('linkClicks'), purchases: null, purchaseValue: null, messaging: s('messaging'), leads: null, frequency: s('impressions') / s('reach') };
+  });
+  const campaigns = group('campaignId', { c1: 'Tin nhắn — Tranh trúc chỉ', c2: 'Tin nhắn — Ban thờ', c3: 'Thử nghiệm Reels' }).sort((a, b) => b.spend - a.spend);
+  const adsets = group('adsetId', { s1: 'Nữ 28–45 · Hà Nội', s2: 'Sở thích nội thất · toàn quốc', s3: 'Advantage+ audience' }).sort((a, b) => b.spend - a.spend);
+  const total = ads.reduce((a, x) => a + x.spend, 0), msg = ads.reduce((a, x) => a + x.messaging, 0);
+  const part = (name, f, mf) => ({ name, spend: Math.round(total * f), impressions: Math.round(1260000 * f), reach: null, clicks: Math.round(19000 * f), linkClicks: Math.round(11920 * f), purchases: null, purchaseValue: null, messaging: Math.round(msg * mf), leads: null });
+  const placements = [part('facebook · feed', 0.46, 0.55), part('instagram · reels', 0.22, 0.27), part('facebook · reels', 0.14, 0.12), part('audience_network · classic', 0.1, 0.0), part('instagram · stream', 0.08, 0.06)];
+  const audience = [['25-34', 'female', 0.3, 0.38], ['35-44', 'female', 0.26, 0.31], ['45-54', 'female', 0.1, 0.09], ['25-34', 'male', 0.14, 0.1], ['35-44', 'male', 0.12, 0.08], ['18-24', 'female', 0.08, 0.04]].map(([age, gender, f, mf]) => ({ age, gender, ...part('', f, mf), name: undefined }));
+  void r;
+  return { campaigns, adsets, ads: ads.sort((a, b) => b.spend - a.spend), placements, audience };
 }
