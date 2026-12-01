@@ -7,8 +7,8 @@ import { addDay, dayIn, fmtInt, fmtMoneyShort, fmtNum, fmtPct, series } from './
 import { DayBars, Section, Seg, StateBox } from './ui.jsx';
 import { dailyRatio, derive, recommendations, RESULT_LABEL, RESULT_SHORT, resultKey, totalsOf } from './adsInsights.js';
 
-const LEVEL = { bad: { icon: 'alert', cls: 'rose', label: 'Fix' }, warn: { icon: 'alert', cls: 'amber', label: 'Improve' }, good: { icon: 'trend', cls: 'good', label: 'Scale' }, info: { icon: 'bulb', cls: '', label: 'Note' } };
-const STATUS_TXT = { ACTIVE: 'active', PAUSED: 'paused', CAMPAIGN_PAUSED: 'campaign paused', ADSET_PAUSED: 'ad set paused', DISAPPROVED: 'rejected', WITH_ISSUES: 'has issues', IN_PROCESS: 'in review', PENDING_REVIEW: 'in review', ARCHIVED: 'archived', DELETED: 'deleted' };
+const LEVEL = { bad: { icon: 'alert', cls: 'rose', label: 'Cần sửa' }, warn: { icon: 'alert', cls: 'amber', label: 'Nên cải thiện' }, good: { icon: 'trend', cls: 'good', label: 'Nên tăng' }, info: { icon: 'bulb', cls: '', label: 'Lưu ý' } };
+const STATUS_TXT = { ACTIVE: 'đang chạy', PAUSED: 'tạm dừng', CAMPAIGN_PAUSED: 'chiến dịch tạm dừng', ADSET_PAUSED: 'nhóm tạm dừng', DISAPPROVED: 'bị từ chối', WITH_ISSUES: 'có vấn đề', IN_PROCESS: 'đang xét duyệt', PENDING_REVIEW: 'đang xét duyệt', ARCHIVED: 'đã lưu trữ', DELETED: 'đã xoá' };
 
 export default function MetaInsights({ ctx, conn, cur, prev }) {
   const { p, demo } = ctx;
@@ -23,21 +23,21 @@ export default function MetaInsights({ ctx, conn, cur, prev }) {
   const days = (cur.data?.days || []).filter((d) => d.d < today).sort((a, b) => a.d.localeCompare(b.d));
   const recs = useMemo(() => recommendations(x, { cur: cur.t, prev: prev.t, days, fmt: money }), [x, cur.t, prev.t, days.length]);
 
-  if (ex.loading && !x) return <Section title="Analysis"><StateBox kind="loading" /></Section>;
-  if (!x) return ex.error ? <Section title="Analysis"><StateBox kind="error" title="Couldn't load the analysis" text={ex.error === 'needs_auth' ? 'Access expired: reconnect Meta Ads.' : ex.error} action="Retry" onAction={ex.reload} /></Section> : null;
-  if (!x.campaigns?.length || !T?.spend) return <Section title="Analysis"><div className="empty">No ad spend in this period, so there is nothing to analyse yet.</div></Section>;
+  if (ex.loading && !x) return <Section title="Phân tích"><StateBox kind="loading" /></Section>;
+  if (!x) return ex.error ? <Section title="Phân tích"><StateBox kind="error" title="Không tải được phân tích" text={ex.error === 'needs_auth' ? 'Quyền truy cập đã hết hạn: hãy kết nối lại Meta Ads.' : ex.error} action="Thử lại" onAction={ex.reload} /></Section> : null;
+  if (!x.campaigns?.length || !T?.spend) return <Section title="Phân tích"><div className="empty">Kỳ này chưa có chi tiêu quảng cáo nên chưa có gì để phân tích.</div></Section>;
 
   return (
     <>
-      <Section title={<><Icon name="bulb" size={16} /> What to improve</>} right={<span className="faint" style={{ fontSize: 12 }}>{p.label}</span>}>
-        <div className="faint bz-chart-sub">Main result: <b>{RESULT_LABEL[key]}</b> · {fmtInt(T.results)} at {money(T.cpr)} each · based on this account only{ex.data?.stale ? ' · showing the last saved analysis' : ''}</div>
+      <Section title={<><Icon name="bulb" size={16} /> Cần cải thiện gì</>} right={<span className="faint" style={{ fontSize: 12 }}>{p.label}</span>}>
+        <div className="faint bz-chart-sub">Kết quả chính: <b>{RESULT_LABEL[key]}</b> · {fmtInt(T.results)} kết quả, {money(T.cpr)} mỗi kết quả · chỉ tính trên tài khoản này{ex.data?.stale ? ' · đang hiện bản phân tích đã lưu gần nhất' : ''}</div>
         {recs.length ? <div className="bz-recs">{recs.map((r, i) => <Rec key={i} r={r} />)}</div>
-          : <div className="bz-note"><Icon name="check" size={13} />No clear problems found in this period. Keep testing 2–3 new creatives a week.</div>}
+          : <div className="bz-note"><Icon name="check" size={13} />Kỳ này chưa thấy vấn đề rõ ràng. Hãy tiếp tục thử 2–3 mẫu quảng cáo mới mỗi tuần.</div>}
       </Section>
       <Trend ctx={ctx} conn={conn} rkey={key} money={money} />
-      <Breakdown title="Campaigns" rows={x.campaigns} rkey={key} T={T} money={money} />
-      <Breakdown title="Ad sets" rows={x.adsets} rkey={key} T={T} money={money} parent={x.campaigns} />
-      <Breakdown title="Ads" rows={x.ads} rkey={key} T={T} money={money} ads />
+      <Breakdown title="Chiến dịch" rows={x.campaigns} rkey={key} T={T} money={money} />
+      <Breakdown title="Nhóm quảng cáo" rows={x.adsets} rkey={key} T={T} money={money} parent={x.campaigns} />
+      <Breakdown title="Mẫu quảng cáo" rows={x.ads} rkey={key} T={T} money={money} ads />
       <Placements rows={x.placements} rkey={key} T={T} money={money} />
       <Audience rows={x.audience} rkey={key} T={T} money={money} />
     </>
@@ -60,21 +60,21 @@ function Trend({ ctx, conn, rkey, money }) {
   const { p, demo } = ctx;
   const from = p.key === 'today' || p.key === 'yesterday' ? addDay(p.to, -13) : p.from;
   const r = useRange(conn, from, p.to, null, demo);
-  const opts = [...(rkey === 'purchases' || rkey === 'messaging' ? [['cpr', `Cost / ${RESULT_SHORT[rkey]}`]] : []), ['cpc', 'CPC'], ['ctr', 'CTR'], ['cpm', 'CPM']];
+  const opts = [...(rkey === 'purchases' || rkey === 'messaging' ? [['cpr', `Chi phí/${RESULT_SHORT[rkey]}`]] : []), ['cpc', 'CPC'], ['ctr', 'CTR'], ['cpm', 'CPM']];
   const [m, setM] = useState(opts[0][0]);
   const by = new Map((r.data?.days || []).map((d) => [d.d, d]));
   const today = dayIn(conn.tz);
   const pts = series(r.data?.days, from, p.to, 'spend').filter((d) => d.d <= today).map((d) => ({ d: d.d, v: dailyRatio(by.get(d.d), m, rkey) }));
   const fmt = m === 'ctr' ? (v) => fmtPct(v, 2) : money;
   return (
-    <Section title="Efficiency per day" right={<Seg value={m} onChange={setM} label="Efficiency metric" options={opts} />}>
-      <div className="faint bz-chart-sub">{m === 'ctr' ? 'Clicks (all) ÷ impressions' : m === 'cpc' ? 'Spend ÷ clicks (all)' : m === 'cpm' ? 'Cost per 1,000 impressions' : `Spend ÷ ${RESULT_LABEL[rkey].toLowerCase()}`} · lower is better{m === 'ctr' ? ' (here: higher)' : ''} · {conn.tz ? `days in ${conn.tz}` : ''}</div>
+    <Section title="Hiệu quả theo ngày" right={<Seg value={m} onChange={setM} label="Chỉ số hiệu quả" options={opts} />}>
+      <div className="faint bz-chart-sub">{m === 'ctr' ? 'Lượt nhấp (tất cả) ÷ lượt hiển thị' : m === 'cpc' ? 'Chi tiêu ÷ lượt nhấp (tất cả)' : m === 'cpm' ? 'Chi phí cho 1.000 lượt hiển thị' : `Chi tiêu ÷ ${RESULT_LABEL[rkey].toLowerCase()}`} · {m === 'ctr' ? 'càng cao càng tốt' : 'càng thấp càng tốt'} · {conn.tz ? `ngày theo múi giờ ${conn.tz}` : ''}</div>
       <DayBars pts={pts} format={fmt} color={m === 'ctr' ? 'var(--good)' : 'var(--sky)'} highlight={p.to} />
     </Section>
   );
 }
 
-const SORTS = [['spend', 'Spend'], ['cpr', 'Cost/result'], ['ctr', 'CTR']];
+const SORTS = [['spend', 'Chi tiêu'], ['cpr', 'Chi phí/kết quả'], ['ctr', 'CTR']];
 function Breakdown({ title, rows, rkey, T, money, ads, parent }) {
   const [sort, setSort] = useState('spend');
   const [all, setAll] = useState(false);
@@ -84,7 +84,7 @@ function Breakdown({ title, rows, rkey, T, money, ads, parent }) {
   const camp = new Map((parent || []).map((c) => [c.id, c.name]));
   const unit = RESULT_SHORT[rkey];
   return (
-    <Section title={title} right={<Seg value={sort} onChange={setSort} label={`Sort ${title}`} options={SORTS} />}>
+    <Section title={title} right={<Seg value={sort} onChange={setSort} label={`Sắp xếp ${title}`} options={SORTS} />}>
       <div className="bz-list">
         {shown.map((r) => {
           const tone = T.cpr && r.cpr ? (r.cpr <= T.cpr * 0.7 ? 'good' : r.cpr >= T.cpr * 1.5 ? 'rose' : '') : r.results === 0 && r.spend >= T.spend * 0.05 && rkey !== 'linkClicks' ? 'rose' : '';
@@ -95,8 +95,8 @@ function Breakdown({ title, rows, rkey, T, money, ads, parent }) {
                 <span className="bz-ad-name">{r.name}{r.status && r.status !== 'ACTIVE' ? <small className="bz-pill">{STATUS_TXT[r.status] || r.status.toLowerCase()}</small> : null}</span>
                 <span className="bz-bar"><i style={{ width: `${Math.min(100, (r.spend / T.spend) * 100)}%` }} /></span>
                 <small>
-                  {fmtInt(r.results)} {unit}s · <b className={tone}>{r.cpr ? `${money(r.cpr)}/${unit}` : `no ${unit}s`}</b> · CTR {fmtPct(r.ctr, 2)} · CPM {money(r.cpm)}
-                  {r.frequency != null ? ` · freq ${fmtNum(r.frequency, 1)}` : ''}{r.roas != null ? ` · ROAS ${fmtNum(r.roas, 2)}×` : ''}
+                  {fmtInt(r.results)} {unit} · <b className={tone}>{r.cpr ? `${money(r.cpr)}/${unit}` : `không có ${unit}`}</b> · CTR {fmtPct(r.ctr, 2)} · CPM {money(r.cpm)}
+                  {r.frequency != null ? ` · tần suất ${fmtNum(r.frequency, 1)}` : ''}{r.roas != null ? ` · ROAS ${fmtNum(r.roas, 2)}×` : ''}
                   {camp.size && camp.get(r.campaignId) ? ` · ${camp.get(r.campaignId)}` : ''}
                 </small>
               </span>
@@ -105,7 +105,7 @@ function Breakdown({ title, rows, rkey, T, money, ads, parent }) {
           );
         })}
       </div>
-      {list.length > 8 && <button className="link" style={{ marginTop: 6 }} onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${list.length}`}</button>}
+      {list.length > 8 && <button className="link" style={{ marginTop: 6 }} onClick={() => setAll(!all)}>{all ? 'Thu gọn' : `Xem tất cả ${list.length}`}</button>}
     </Section>
   );
 }
@@ -115,10 +115,10 @@ function Placements({ rows, rkey, T, money }) {
   const list = rows.map((r) => derive(r, rkey)).slice(0, 10);
   const unit = RESULT_SHORT[rkey];
   return (
-    <Section title="Placements" right={<span className="faint" style={{ fontSize: 12 }}>share of spend</span>}>
+    <Section title="Vị trí hiển thị" right={<span className="faint" style={{ fontSize: 12 }}>tỷ trọng chi tiêu</span>}>
       <div className="bz-list">{list.map((r) => (
         <div key={r.name} className="bz-li">
-          <span className="bz-li-main">{r.name.replace(/_/g, ' ')}<span className="bz-bar"><i style={{ width: `${(r.spend / T.spend) * 100}%` }} /></span><small>{r.cpr ? `${money(r.cpr)}/${unit}` : `no ${unit}s`} · CTR {fmtPct(r.ctr, 2)} · CPM {money(r.cpm)}</small></span>
+          <span className="bz-li-main">{r.name.replace(/_/g, ' ')}<span className="bz-bar"><i style={{ width: `${(r.spend / T.spend) * 100}%` }} /></span><small>{r.cpr ? `${money(r.cpr)}/${unit}` : `không có ${unit}`} · CTR {fmtPct(r.ctr, 2)} · CPM {money(r.cpm)}</small></span>
           <span className="bz-li-amt">{money(r.spend)}</span>
         </div>
       ))}</div>
@@ -136,9 +136,9 @@ function Audience({ rows, rkey, T, money }) {
   const cell = (a, g) => list.find((r) => r.age === a && r.gender === g);
   const unit = RESULT_SHORT[rkey];
   return (
-    <Section title="Age and gender" right={<span className="faint" style={{ fontSize: 12 }}>cost per {unit}</span>}>
+    <Section title="Tuổi và giới tính" right={<span className="faint" style={{ fontSize: 12 }}>chi phí/{unit}</span>}>
       <div className="bz-heat" style={{ gridTemplateColumns: `64px repeat(${genders.length}, minmax(0, 1fr))` }}>
-        <span />{genders.map((g) => <b key={g}>{g === 'female' ? 'Women' : g === 'male' ? 'Men' : 'Unknown'}</b>)}
+        <span />{genders.map((g) => <b key={g}>{g === 'female' ? 'Nữ' : g === 'male' ? 'Nam' : 'Không rõ'}</b>)}
         {ages.map((a) => [
           <b key={a}>{a}</b>,
           ...genders.map((g) => {
@@ -146,14 +146,14 @@ function Audience({ rows, rkey, T, money }) {
             if (!r) return <span key={a + g} className="bz-heat-cell">—</span>;
             const tone = T.cpr && r.cpr ? (r.cpr <= T.cpr * 0.7 ? 'good' : r.cpr >= T.cpr * 1.5 ? 'rose' : '') : '';
             return (
-              <span key={a + g} className={`bz-heat-cell ${tone}`} style={{ '--a': max ? (0.12 + 0.6 * (r.spend / max)).toFixed(2) : 0 }} title={`${money(r.spend)} spent · ${fmtInt(r.results)} ${unit}s`}>
+              <span key={a + g} className={`bz-heat-cell ${tone}`} style={{ '--a': max ? (0.12 + 0.6 * (r.spend / max)).toFixed(2) : 0 }} title={`Đã tiêu ${money(r.spend)} · ${fmtInt(r.results)} ${unit}`}>
                 <b>{r.cpr ? money(r.cpr) : '—'}</b><small>{Math.round((r.spend / T.spend) * 100)}%</small>
               </span>
             );
           }),
         ])}
       </div>
-      <div className="faint bz-chart-sub" style={{ marginTop: 6 }}>Shading = share of spend · green = 30%+ cheaper than average · red = 50%+ more expensive</div>
+      <div className="faint bz-chart-sub" style={{ marginTop: 6 }}>Màu càng đậm = chi tiêu càng nhiều · xanh = rẻ hơn trung bình từ 30% · đỏ = đắt hơn từ 50%</div>
     </Section>
   );
 }
