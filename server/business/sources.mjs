@@ -20,7 +20,9 @@ export async function http(url, { method = 'GET', headers = {}, body, form, time
   if (j?.error === 'invalid_client' || j?.error === 'unauthorized_client') throw new SourceError('invalid_client', r.status);
   if (r.status === 401 || j?.error === 'invalid_grant' || j?.error?.code === 190 || j?.error?.status === 'UNAUTHENTICATED') throw new AuthError('needs_authorization', String(j?.error?.message || j?.error_description || j?.error || `http_${r.status}`).slice(0, 300));
   if (!r.ok || (j?.error && j.error.code !== 'ok' && typeof j.error === 'object' && j.error.message)) {
-    const msg = j?.error?.message || j?.error_description || j?.error?.code || `http_${r.status}`;
+    // Google Ads để mã lỗi thật trong error.details[].errors[] (vd. USER_PERMISSION_DENIED): ghép vào thông báo.
+    const codes = (j?.error?.details || []).flatMap((d) => (d.errors || []).map((e) => `${Object.values(e.errorCode || {}).join('/')}${e.message ? `: ${e.message}` : ''}`)).concat((j?.error?.details || []).map((d) => d.reason).filter(Boolean));
+    const msg = [j?.error?.message || j?.error_description || j?.error?.code || `http_${r.status}`, ...new Set(codes)].join(' | ');
     if (/CLOUD_PROJECT_NOT_APPROVED|DEVELOPER_TOKEN_NOT_APPROVED/.test(text)) throw new SourceError('Google Cloud project needs Google Ads API Explorer access (Cloud Console > Google Ads API > Overview > Request access)', r.status);
     if (r.status === 403 && /permission|scope|insufficient/i.test(String(msg))) throw new AuthError('missing_permission', String(msg).slice(0, 300));
     throw new SourceError(String(msg).slice(0, 240), r.status);
