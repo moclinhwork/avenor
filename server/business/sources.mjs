@@ -23,6 +23,8 @@ export async function http(url, { method = 'GET', headers = {}, body, form, time
     // Google Ads để mã lỗi thật trong error.details[].errors[] (vd. USER_PERMISSION_DENIED): ghép vào thông báo.
     const codes = (j?.error?.details || []).flatMap((d) => (d.errors || []).map((e) => `${Object.values(e.errorCode || {}).join('/')}${e.message ? `: ${e.message}` : ''}`)).concat((j?.error?.details || []).map((d) => d.reason).filter(Boolean));
     const msg = [j?.error?.message || j?.error_description || j?.error?.code || `http_${r.status}`, ...new Set(codes)].join(' | ');
+    // Tài khoản Google Ads đã huỷ / chưa kích hoạt: chỉ riêng tài khoản đó lỗi, không phải lỗi đăng nhập.
+    if (/CUSTOMER_NOT_ENABLED/.test(text)) throw new SourceError('customer_not_enabled', r.status);
     if (/CLOUD_PROJECT_NOT_APPROVED|DEVELOPER_TOKEN_NOT_APPROVED/.test(text)) throw new SourceError('Google Cloud project needs Google Ads API Explorer access (Cloud Console > Google Ads API > Overview > Request access)', r.status);
     if (r.status === 403 && /permission|scope|insufficient/i.test(String(msg))) throw new AuthError('missing_permission', String(msg).slice(0, 300));
     throw new SourceError(String(msg).slice(0, 240), r.status);
@@ -99,7 +101,12 @@ export const SOURCES = {
           const c = row?.customer || {};
           if (c.manager) continue;
           out.push({ id, name: c.descriptiveName || `Customer ${id}`, currency: c.currencyCode || '', tz: c.timeZone || '' });
-        } catch (e) { if (e instanceof AuthError) throw e; out.push({ id, name: `Customer ${id}`, error: e.message }); }
+        } catch (e) {
+          // Một tài khoản lỗi (đã huỷ, không đủ quyền) không được làm hỏng cả danh sách; chỉ hết hạn đăng nhập mới dừng.
+          if (e instanceof AuthError && e.message !== 'missing_permission') throw e;
+          if (e.message === 'customer_not_enabled') continue;
+          out.push({ id, name: `Customer ${id}`, error: e.detail || e.message });
+        }
       }
       return out;
     },
