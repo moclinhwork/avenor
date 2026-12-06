@@ -40,7 +40,9 @@ export default {
 - Thêm module mới: tạo thư mục, viết `index.js` theo hợp đồng trên, khai báo trong `registry.js`.
 
 Dữ liệu hiện là dữ liệu mẫu, lưu ở localStorage của trình duyệt ("Khôi phục dữ liệu mẫu" để làm lại).
-Ngày "hôm nay" của demo cố định là 12/11/2026 trong `core/format.js` (`TODAY`).
+Ngày "hôm nay" lấy theo đồng hồ thiết bị lúc mở app (`core/format.js`, `TODAY`).
+
+Tài liệu bàn giao đầy đủ (deploy, CSDL, VPS, biến môi trường, tích hợp): [docs/HANDOVER.md](docs/HANDOVER.md).
 
 ## Lưu trữ & đồng bộ
 - `core/store.jsx` giữ state, luôn ghi một bản sao vào localStorage.
