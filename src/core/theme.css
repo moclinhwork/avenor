@@ -1174,3 +1174,15 @@ button.bz-kpi { cursor: pointer; }
 .bz-heat-cell b { font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .bz-heat-cell small { font-size: 10.5px; color: var(--muted); }
 .bz-heat-cell.good b { color: var(--good); } .bz-heat-cell.rose b { color: var(--rose); }
+
+/* Sách */
+.bk-stat { display: block; width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; transition: border-color .15s, transform .15s; }
+.bk-stat:hover { border-color: var(--mint); }
+.bk-stat:active { transform: scale(0.98); }
+.bk-plain { border: 0; background: none; padding: 0; margin: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+.bk-link { display: block; width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.bk-link:hover .row-title, .bk-link:hover .muted { color: var(--mint); }
+.bk-range { width: 100%; accent-color: var(--lav); margin: 4px 0 6px; cursor: pointer; }
+.input.bk-num { width: 64px; height: 32px; padding: 4px 8px; text-align: center; }
+.sheet.bk-sheet { max-width: 560px; margin: 0 auto; }
+.row.bk-link { display: flex; }
