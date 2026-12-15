@@ -1,3 +1,5 @@
+import { emptySchedule } from './schedule.js';
+
 export const initial = {
   courses: [
     { id: 'c1', title: 'AWS Solutions Architect Associate', provider: 'Udemy', done: 42, total: 66, hours: 38, skill: 'Cloud', color: 'var(--mint)' },
@@ -10,6 +12,8 @@ export const initial = {
     { w: '19/10', hours: 6.5 }, { w: '26/10', hours: 8 }, { w: '2/11', hours: 7 }, { w: '9/11', hours: 4.5 },
   ],
   weeklyTarget: 7,
+  // Weekly Schedule tab: starts empty (demo classes are preview-only and never stored here).
+  schedule: emptySchedule(),
   milestones: [
     { id: 'l1', title: 'Hoàn thành dự án portfolio UI/UX', date: '2026-09-28', done: true },
     { id: 'l2', title: 'Hoàn thành khóa UI/UX Design', date: '2026-10-15', done: true },
