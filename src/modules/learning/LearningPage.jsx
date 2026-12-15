@@ -1,12 +1,33 @@
 import { useState } from 'react';
 import { useModule, useNotify } from '../../core/store.jsx';
+import { go, useHashQuery } from '../../core/router.js';
 import { dmy, num, pct, relDays } from '../../core/format.js';
-import { Card, Check, PageHead } from '../../ui/common.jsx';
+import { Card, Check, PageHead, Tabs } from '../../ui/common.jsx';
 import { BarChart, Donut, Progress } from '../../ui/charts.jsx';
 import Icon from '../../ui/Icon.jsx';
 import { skills } from './data.js';
+import WeeklySchedule from './WeeklySchedule.jsx';
+
+const TABS = [{ id: 'overview', label: 'Tổng quan' }, { id: 'schedule', label: 'Weekly Schedule' }];
 
 export default function LearningPage() {
+  const q = useHashQuery();
+  // Tab nằm trên đường dẫn (#learning?tab=schedule) để nút Quay lại của điện thoại đi đúng màn trước.
+  const tab = TABS.some((t) => t.id === q.get('tab')) ? q.get('tab') : 'overview';
+  const setTab = (id) => go(id === 'overview' ? 'learning' : `learning?tab=${id}`);
+  if (tab === 'schedule') {
+    return (
+      <div className="fade-in">
+        <PageHead title="Weekly Schedule" subtitle="Learning · Classes for both children, week by week." />
+        <Tabs tabs={TABS} value={tab} onChange={setTab} />
+        <WeeklySchedule />
+      </div>
+    );
+  }
+  return <Overview tabs={<Tabs tabs={TABS} value={tab} onChange={setTab} />} />;
+}
+
+function Overview({ tabs }) {
   const [d, set] = useModule('learning');
   const notify = useNotify();
   const [log, setLog] = useState({ course: 'c1', hours: '1' });
@@ -28,6 +49,7 @@ export default function LearningPage() {
   return (
     <div className="fade-in">
       <PageHead title="Học tập & Kỹ năng" subtitle="Khóa học, giờ thực hành và những cột mốc đáng nhớ." />
+      {tabs}
       <div className="grid g4">
         <section className="card"><span className="icon-tile"><Icon name="cap" /></span><div className="stat-value" style={{ marginTop: 10 }}>{d.courses.filter((c) => c.done < c.total).length}</div><div className="stat-label">khóa đang học</div></section>
         <section className="card"><span className="icon-tile lav"><Icon name="clock" /></span><div className="stat-value" style={{ marginTop: 10 }}>{num(totalHours)}<small>giờ</small></div><div className="stat-label">tổng thời gian học</div></section>
