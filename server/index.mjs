@@ -9,6 +9,7 @@ import { makeQueue, transcribeFile } from './transcribe.mjs';
 import { aiEnabled, AI_MODEL, briefing, command } from './ai.mjs';
 import { setupNotify } from './notify.mjs';
 import { setupBusiness } from './business/index.mjs';
+import { clientIp } from './client-ip.mjs';
 
 const PORT = Number(process.env.PORT || 3000);
 const DATA_DIR = process.env.DATA_DIR || path.resolve('data');
@@ -105,7 +106,6 @@ function limited(ip) {
   attempts.set(ip, a);
   return a.n >= 10;
 }
-const clientIp = (req) => String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
 
 function sessionUser(req) {
   const t = cookies(req).avenor_session;
